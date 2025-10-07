@@ -1,0 +1,10 @@
+
+body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; margin: 0; }
+.container { max-width: 980px; margin: 2rem auto; padding: 0 1rem; }
+.site-header { padding: 1rem; background: #0d6efd; color: white; }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.note-card { border-left: 6px solid transparent; }
+.priority-low { border-left-color: #0dcaf0; }
+.priority-medium { border-left-color: #ffc107; }
+.priority-high { border-left-color: #dc3545; }
+.card { box-shadow: 0 1px 4px rgba(0,0,0,0.08); }

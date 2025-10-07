@@ -1,0 +1,167 @@
+
+@page "/"
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<NotesApp.Data.AppDbContext> DbFactory
+
+<h1 class="mb-4">Notes</h1>
+
+<EditForm Model="@newNote" OnValidSubmit="CreateAsync">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div class="card p-3 mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">Title</label>
+                <InputText class="form-control" @bind-Value="newNote.Title" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Content</label>
+                <InputTextArea class="form-control" @bind-Value="newNote.Content" rows="2" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Priority</label>
+                <InputSelect class="form-select" @bind-Value="newNote.Priority">
+                    @foreach (var p in Enum.GetValues<NotesApp.Data.NotePriority>())
+                    {
+                        <option value="@p">@p</option>
+                    }
+                </InputSelect>
+            </div>
+        </div>
+        <div class="mt-3">
+            <button class="btn btn-primary">Add Note</button>
+        </div>
+    </div>
+</EditForm>
+
+@if (notes is null)
+{
+    <p>Loading...</p>
+}
+else if (!notes.Any())
+{
+    <div class="alert alert-info">No notes yet. Add your first one!</div>
+}
+else
+{
+    <div class="notes-grid">
+        @foreach (var note in notes)
+        {
+            <div class="card note-card @PriorityCss(note.Priority)">
+                @if (editId == note.Id)
+                {
+                    <div class="card-body">
+                        <InputText class="form-control mb-2" @bind-Value="editModel.Title" />
+                        <InputTextArea class="form-control mb-2" @bind-Value="editModel.Content" rows="4" />
+                        <InputSelect class="form-select mb-3" @bind-Value="editModel.Priority">
+                            @foreach (var p in Enum.GetValues<NotesApp.Data.NotePriority>())
+                            {
+                                <option value="@p">@p</option>
+                            }
+                        </InputSelect>
+                        <button class="btn btn-success me-2" @onclick="SaveEditAsync">Save</button>
+                        <button class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <h5 class="card-title mb-2">@note.Title</h5>
+                            <span class="badge bg-light text-dark">@note.Priority</span>
+                        </div>
+                        <p class="card-text">@note.Content</p>
+                        <small class="text-muted">Created: @note.CreatedAt.ToLocalTime().ToString("g")</small>
+                    </div>
+                    <div class="card-footer d-flex gap-2">
+                        <button class="btn btn-outline-primary btn-sm" @onclick="() => BeginEdit(note)">Edit</button>
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => DeleteAsync(note.Id)">Delete</button>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<NotesApp.Data.Note>? notes;
+    private NotesApp.Data.Note newNote = new NotesApp.Data.Note();
+    private int? editId;
+    private NotesApp.Data.Note editModel = new NotesApp.Data.Note();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        notes = await db.Notes
+            .OrderByDescending(n => n.CreatedAt)
+            .ToListAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newNote.Title) || string.IsNullOrWhiteSpace(newNote.Content))
+            return;
+
+        newNote.CreatedAt = DateTime.UtcNow;
+        using var db = await DbFactory.CreateDbContextAsync();
+        db.Notes.Add(newNote);
+        await db.SaveChangesAsync();
+
+        newNote = new NotesApp.Data.Note();
+        await LoadAsync();
+    }
+
+    private void BeginEdit(NotesApp.Data.Note n)
+    {
+        editId = n.Id;
+        editModel = new NotesApp.Data.Note
+        {
+            Id = n.Id,
+            Title = n.Title,
+            Content = n.Content,
+            Priority = n.Priority
+        };
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (editId is null) return;
+        using var db = await DbFactory.CreateDbContextAsync();
+        var entity = await db.Notes.FindAsync(editModel.Id);
+        if (entity is null) return;
+        entity.Title = editModel.Title;
+        entity.Content = editModel.Content;
+        entity.Priority = editModel.Priority;
+        entity.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        editId = null;
+        await LoadAsync();
+    }
+
+    private void CancelEdit() => editId = null;
+
+    private async Task DeleteAsync(int id)
+    {
+        using var db = await DbFactory.CreateDbContextAsync();
+        var entity = await db.Notes.FindAsync(id);
+        if (entity is not null)
+        {
+            db.Notes.Remove(entity);
+            await db.SaveChangesAsync();
+            await LoadAsync();
+        }
+    }
+
+    private static string PriorityCss(NotesApp.Data.NotePriority p) => p switch
+    {
+        NotesApp.Data.NotePriority.Low => "priority-low",
+        NotesApp.Data.NotePriority.Medium => "priority-medium",
+        NotesApp.Data.NotePriority.High => "priority-high",
+        _ => ""
+    };
+}
